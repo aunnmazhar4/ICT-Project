@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>EV Range & Battery Management Tool</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f5f5f0;
+      color: #1a1a1a;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    .container { max-width: 860px; margin: 0 auto; }
+
+    .ev-header {
+      display: flex; align-items: center; gap: 12px;
+      margin-bottom: 1.5rem;
+    }
+    .ev-icon {
+      width: 40px; height: 40px; background: #185FA5;
+      border-radius: 10px; display: flex; align-items: center;
+      justify-content: center; font-size: 20px;
+    }
+    .ev-title { font-size: 20px; font-weight: 600; color: #1a1a1a; }
+    .ev-subtitle { font-size: 13px; color: #666; margin-top: 2px; }
+
+    .metric-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 10px; margin-bottom: 1.25rem;
+    }
+    @media (max-width: 600px) { .metric-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .metric {
+      background: #ebebea; border-radius: 10px;
+      padding: 0.875rem 1rem;
+    }
+    .metric-label { font-size: 11px; color: #888; margin-bottom: 4px; }
+    .metric-value { font-size: 22px; font-weight: 600; color: #1a1a1a; }
+    .metric-unit { font-size: 13px; font-weight: 400; color: #888; }
+    .metric-sub { font-size: 11px; color: #aaa; margin-top: 2px; }
+
+    .panel-grid {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 12px; margin-bottom: 1.25rem;
+    }
+    @media (max-width: 600px) { .panel-grid { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: #fff; border: 0.5px solid #ddd;
+      border-radius: 12px; padding: 1rem 1.25rem;
+    }
+    .panel-title {
+      font-size: 11px; font-weight: 600; color: #999;
+      text-transform: uppercase; letter-spacing: 0.06em;
+      margin-bottom: 1rem; display: flex; align-items: center; gap: 6px;
+    }
+
+    .slider-row {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 0.85rem;
+    }
+    .slider-label { font-size: 13px; color: #555; min-width: 120px; }
+    .slider-val { font-size: 13px; font-weight: 600; color: #1a1a1a; min-width: 60px; text-align: right; }
+
+    input[type="range"] {
+      flex: 1; -webkit-appearance: none; appearance: none;
+      height: 4px; background: #ddd; border-radius: 2px; outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #185FA5; cursor: pointer; border: 2px solid #fff;
+      box-shadow: 0 0 0 1px #185FA5;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 16px; height: 16px; border-radius: 50%;
+      background: #185FA5; cursor: pointer; border: 2px solid #fff;
+    }
+
+    .battery-bar-bg {
+      height: 28px; background: #ebebea;
+      border-radius: 8px; overflow: hidden;
+      border: 0.5px solid #ddd; margin: 0.5rem 0;
+    }
+    .battery-fill {
+      height: 100%; border-radius: 8px;
+      transition: width 0.4s ease, background 0.4s ease;
+      display: flex; align-items: center; padding-left: 10px;
+      font-size: 12px; font-weight: 600;
+    }
+
+    .range-segments {
+      display: flex; gap: 2px; height: 20px;
+      border-radius: 8px; overflow: hidden;
+    }
+    .seg { height: 100%; transition: flex 0.4s ease; }
+
+    .legend-row { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
+    .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #888; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+    .efficiency-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 0.75rem; }
+    .efficiency-table th { text-align: left; color: #999; font-weight: 400; font-size: 11px; padding: 4px 0; border-bottom: 0.5px solid #eee; }
+    .efficiency-table td { padding: 6px 0; color: #333; border-bottom: 0.5px solid #eee; }
+    .efficiency-table tr:last-child td { border-bottom: none; }
+
+    .badge { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 6px; font-weight: 600; }
+    .badge-green { background: #EAF3DE; color: #3B6D11; }
+    .badge-amber { background: #FAEEDA; color: #854F0B; }
+    .badge-red { background: #FCEBEB; color: #A32D2D; }
+
+    .charging-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    @media (max-width: 480px) { .charging-grid { grid-template-columns: 1fr; } }
+
+    .charge-option {
+      border: 0.5px solid #ddd; border-radius: 8px;
+      padding: 0.75rem; cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: #fff;
+    }
+    .charge-option:hover { background: #f8f8f6; }
+    .charge-option.selected { border: 1.5px solid #185FA5; background: #e8f1fb; }
+    .co-name { font-size: 13px; font-weight: 600; color: #1a1a1a; }
+    .co-speed { font-size: 11px; color: #999; margin-top: 2px; }
+    .co-time { font-size: 18px; font-weight: 600; color: #185FA5; margin-top: 6px; }
+
+    .tip-box {
+      background: #f0f6ff;
+      border-left: 3px solid #185FA5;
+      padding: 0.875rem 1rem;
+      font-size: 13px; color: #444; line-height: 1.6;
+      border-radius: 0 8px 8px 0;
+    }
+    .tip-box strong { color: #1a1a1a; font-weight: 600; }
+
+    .bar-header {
+      display: flex; justify-content: space-between;
+      font-size: 12px; color: #888; margin-bottom: 4px;
+    }
+    .bar-footer {
+      display: flex; justify-content: space-between;
+      font-size: 11px; color: #bbb; margin-top: 3px;
+    }
+
+    .project-cover {
+      background: #185FA5; border-radius: 14px;
+      padding: 1.5rem 1.75rem; margin-bottom: 1.5rem;
+      color: #fff;
+    }
+    .project-tag {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.1em;
+      text-transform: uppercase; color: #B5D4F4; margin-bottom: 0.5rem;
+    }
+    .project-name {
+      font-size: 18px; font-weight: 700; color: #fff;
+      margin-bottom: 0.25rem; line-height: 1.3;
+    }
+    .project-topic {
+      font-size: 13px; color: #B5D4F4; margin-bottom: 1.25rem;
+    }
+    .members-grid {
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+    @media (max-width: 680px) { .members-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 380px) { .members-grid { grid-template-columns: 1fr; } }
+
+    .member-card {
+      background: rgba(255,255,255,0.12);
+      border: 0.5px solid rgba(255,255,255,0.2);
+      border-radius: 8px; padding: 0.625rem 0.75rem;
+    }
+    .member-num { font-size: 10px; color: #B5D4F4; margin-bottom: 3px; }
+    .member-name { font-size: 12px; font-weight: 600; color: #fff; line-height: 1.3; margin-bottom: 3px; }
+    .member-roll { font-size: 11px; color: #ddeeff; font-weight: 500; }
+    .divider {
+      border: none; border-top: 0.5px solid rgba(255,255,255,0.15);
+      margin: 1.1rem 0 1.25rem;
+    }
+    .subject-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #B5D4F4; }
+    .subject-row strong { color: #fff; font-weight: 600; }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Project Cover -->
+  <div class="project-cover">
+    <div class="project-tag">Group Project · ICT in Transportation</div>
+    <div class="project-name">EV Range &amp; Battery Management Tool</div>
+    <div class="project-topic">Information &amp; Communication Technology applied to Electric Vehicles</div>
+    <div class="members-grid">
+      <div class="member-card">
+        <div class="member-num">01</div>
+        <div class="member-name">Syed Muhammad Aunn</div>
+        <div class="member-roll">25-ME-224</div>
+      </div>
+      <div class="member-card">
+        <div class="member-num">02</div>
+        <div class="member-name">Farhan Ali Shahid</div>
+        <div class="member-roll">25-ME-204</div>
+      </div>
+      <div class="member-card">
+        <div class="member-num">03</div>
+        <div class="member-name">Mian Muhammad Mussab</div>
+        <div class="member-roll">25-ME-60</div>
+      </div>
+      <div class="member-card">
+        <div class="member-num">04</div>
+        <div class="member-name">Huzaifa Ahmad</div>
+        <div class="member-roll">25-ME-68</div>
+      </div>
+      <div class="member-card">
+        <div class="member-num">05</div>
+        <div class="member-name">Shah Muhammad</div>
+        <div class="member-roll">25-ME-140</div>
+      </div>
+    </div>
+    <hr class="divider">
+    <div class="subject-row">
+      <span>📚</span>
+      <span>Subject: <strong>ICT in Transportation</strong> &nbsp;·&nbsp; Department: <strong>Mechanical Engineering</strong> &nbsp;·&nbsp; Batch: <strong>2025</strong></span>
+    </div>
+  </div>
+
+  <div class="ev-header">
+    <div class="ev-icon">⚡</div>
+    <div>
+      <div class="ev-title">EV Range & Battery Management</div>
+      <div class="ev-subtitle">Real-time estimates based on your driving conditions</div>
+    </div>
+  </div>
+
+  <div class="metric-grid">
+    <div class="metric">
+      <div class="metric-label">🛣 Estimated range</div>
+      <div class="metric-value" id="mRange">--</div>
+      <div class="metric-sub" id="mRangeSub">at current settings</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">🔋 Usable energy</div>
+      <div class="metric-value" id="mEnergy">--</div>
+      <div class="metric-sub">available now</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">🌿 Efficiency</div>
+      <div class="metric-value" id="mEff">--</div>
+      <div class="metric-sub">mi per kWh</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">❤️ Battery health</div>
+      <div class="metric-value" id="mHealth">--</div>
+      <div class="metric-sub" id="mHealthSub">State of health</div>
+    </div>
+  </div>
+
+  <div class="panel-grid">
+    <div class="panel">
+      <div class="panel-title">⚙ Driving conditions</div>
+      <div class="slider-row">
+        <span class="slider-label">State of charge</span>
+        <input type="range" min="10" max="100" value="80" id="soc" step="1" oninput="updateAll()">
+        <span class="slider-val" id="socVal">80%</span>
+      </div>
+      <div class="slider-row">
+        <span class="slider-label">Speed (mph)</span>
+        <input type="range" min="20" max="90" value="60" id="speed" step="1" oninput="updateAll()">
+        <span class="slider-val" id="speedVal">60 mph</span>
+      </div>
+      <div class="slider-row">
+        <span class="slider-label">Temperature (°F)</span>
+        <input type="range" min="-10" max="110" value="70" id="temp" step="1" oninput="updateAll()">
+        <span class="slider-val" id="tempVal">70°F</span>
+      </div>
+      <div class="slider-row">
+        <span class="slider-label">HVAC load</span>
+        <input type="range" min="0" max="100" value="20" id="hvac" step="1" oninput="updateAll()">
+        <span class="slider-val" id="hvacVal">20%</span>
+      </div>
+      <div class="slider-row">
+        <span class="slider-label">Battery age (yrs)</span>
+        <input type="range" min="0" max="12" value="2" step="1" id="age" oninput="updateAll()">
+        <span class="slider-val" id="ageVal">2 yrs</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">🔋 Battery status</div>
+      <div class="bar-header">
+        <span>State of charge</span><span id="socPct">80%</span>
+      </div>
+      <div class="battery-bar-bg">
+        <div class="battery-fill" id="socBar" style="width:80%; background:#185FA5; color:#E6F1FB;">
+          <span id="socBarLabel">80%</span>
+        </div>
+      </div>
+      <div class="bar-footer"><span>10% reserve</span><span>100% max</span></div>
+      <div style="margin-top:1rem;">
+        <div class="bar-header">
+          <span>Range breakdown</span><span id="rangeTotalLabel">-- mi total</span>
+        </div>
+        <div class="range-segments">
+          <div class="seg" id="segComfort" style="background:#185FA5;"></div>
+          <div class="seg" id="segBuffer" style="background:#B5D4F4;"></div>
+          <div class="seg" id="segReserve" style="background:#D3D1C7;"></div>
+        </div>
+        <div class="legend-row">
+          <span class="legend-item"><span class="legend-dot" style="background:#185FA5;"></span>Comfort range</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#B5D4F4;"></span>Buffer (10%)</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#D3D1C7;"></span>Reserve</span>
+        </div>
+      </div>
+      <table class="efficiency-table">
+        <tr><th>Factor</th><th>Impact</th><th></th></tr>
+        <tr><td>Speed</td><td id="fSpeed">--</td><td id="fSpeedB"></td></tr>
+        <tr><td>Temperature</td><td id="fTemp">--</td><td id="fTempB"></td></tr>
+        <tr><td>HVAC</td><td id="fHvac">--</td><td id="fHvacB"></td></tr>
+        <tr><td>Battery age</td><td id="fAge">--</td><td id="fAgeB"></td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:1.25rem;">
+    <div class="panel-title">⚡ Charging strategy — time to full charge</div>
+    <div class="charging-grid">
+      <div class="charge-option selected" id="opt0" onclick="selectCharge(0)">
+        <div class="co-name">🏠 Level 1 (120V)</div>
+        <div class="co-speed">1.4 kW · Home outlet</div>
+        <div class="co-time" id="ct0">--</div>
+      </div>
+      <div class="charge-option" id="opt1" onclick="selectCharge(1)">
+        <div class="co-name">🏢 Level 2 (240V)</div>
+        <div class="co-speed">7.2 kW · Home/public</div>
+        <div class="co-time" id="ct1">--</div>
+      </div>
+      <div class="charge-option" id="opt2" onclick="selectCharge(2)">
+        <div class="co-name">⚡ DC Fast (50 kW)</div>
+        <div class="co-speed">50 kW · Public fast</div>
+        <div class="co-time" id="ct2">--</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tip-box" id="tipBox">
+    💡 Loading recommendations...
+  </div>
+
+</div>
+
+<script>
+  const BASE_CAPACITY = 75;
+  const BASE_RATED_RANGE = 300;
+  const chargerKW = [1.4, 7.2, 50];
+  let selectedCharger = 0;
+
+  function selectCharge(i) {
+    selectedCharger = i;
+    document.querySelectorAll('.charge-option').forEach((el, j) => {
+      el.classList.toggle('selected', i === j);
+    });
+  }
+
+  function speedFactor(mph) {
+    if (mph <= 40) return 1.15;
+    if (mph <= 55) return 1.05;
+    if (mph <= 65) return 1.0;
+    if (mph <= 75) return 0.88;
+    return 0.72;
+  }
+
+  function tempFactor(f) {
+    if (f < 14) return 0.60;
+    if (f < 32) return 0.72;
+    if (f < 50) return 0.85;
+    if (f <= 85) return 1.0;
+    if (f <= 95) return 0.94;
+    return 0.87;
+  }
+
+  function hvacFactor(pct) { return 1 - (pct / 100) * 0.20; }
+  function ageFactor(yrs) { return Math.max(0.70, 1 - yrs * 0.025); }
+
+  function updateAll() {
+    const soc = parseInt(document.getElementById('soc').value);
+    const mph = parseInt(document.getElementById('speed').value);
+    const tempF = parseInt(document.getElementById('temp').value);
+    const hvac = parseInt(document.getElementById('hvac').value);
+    const age = parseInt(document.getElementById('age').value);
+
+    document.getElementById('socVal').textContent = soc + '%';
+    document.getElementById('speedVal').textContent = mph + ' mph';
+    document.getElementById('tempVal').textContent = tempF + '°F';
+    document.getElementById('hvacVal').textContent = hvac + '%';
+    document.getElementById('ageVal').textContent = age + ' yr' + (age === 1 ? '' : 's');
+
+    const sf = speedFactor(mph);
+    const tf = tempFactor(tempF);
+    const hf = hvacFactor(hvac);
+    const af = ageFactor(age);
+    const soh = Math.round(af * 100);
+    const totalEff = sf * tf * hf * af;
+    const miPerKwh = +(totalEff * (BASE_RATED_RANGE / BASE_CAPACITY)).toFixed(2);
+
+    const usableSoc = Math.max(0, (soc - 10)) / 100;
+    const usableKwh = +(usableSoc * BASE_CAPACITY * af).toFixed(1);
+    const range = Math.round(usableKwh * miPerKwh);
+    const comfortRange = Math.round(range * 0.80);
+    const bufferRange = Math.round(range * 0.10);
+    const reserveRange = range - comfortRange - bufferRange;
+
+    document.getElementById('mRange').innerHTML = range + '<span class="metric-unit"> mi</span>';
+    document.getElementById('mEnergy').innerHTML = usableKwh + '<span class="metric-unit"> kWh</span>';
+    document.getElementById('mEff').innerHTML = miPerKwh.toFixed(1) + '<span class="metric-unit"></span>';
+    document.getElementById('mHealth').innerHTML = soh + '<span class="metric-unit">%</span>';
+
+    const healthLabel = soh >= 90 ? 'Excellent' : soh >= 80 ? 'Good' : soh >= 70 ? 'Fair' : 'Degraded';
+    document.getElementById('mHealthSub').textContent = healthLabel + ' · ' + age + ' yr battery';
+
+    const socColor = soc >= 60 ? '#185FA5' : soc >= 30 ? '#BA7517' : '#A32D2D';
+    const socTextColor = soc >= 60 ? '#E6F1FB' : soc >= 30 ? '#FAEEDA' : '#FCEBEB';
+    const socBar = document.getElementById('socBar');
+    socBar.style.width = soc + '%';
+    socBar.style.background = socColor;
+    socBar.style.color = socTextColor;
+    document.getElementById('socPct').textContent = soc + '%';
+    document.getElementById('socBarLabel').textContent = soc + '%';
+
+    document.getElementById('rangeTotalLabel').textContent = range + ' mi total';
+    document.getElementById('segComfort').style.flex = comfortRange;
+    document.getElementById('segBuffer').style.flex = bufferRange;
+    document.getElementById('segReserve').style.flex = Math.max(reserveRange, 0);
+
+    function badge(label) {
+      const cls = label === 'Positive' ? 'badge-green' : label === 'Negative' ? 'badge-red' : 'badge-amber';
+      return `<span class="badge ${cls}">${label}</span>`;
+    }
+    function classify(val, goodThresh, badThresh) {
+      return val >= goodThresh ? 'Positive' : val <= badThresh ? 'Negative' : 'Neutral';
+    }
+
+    document.getElementById('fSpeed').textContent = mph + ' mph → ' + Math.round(sf * 100) + '%';
+    document.getElementById('fTemp').textContent = tempF + '°F → ' + Math.round(tf * 100) + '%';
+    document.getElementById('fHvac').textContent = hvac + '% load → ' + Math.round(hf * 100) + '%';
+    document.getElementById('fAge').textContent = age + ' yrs → ' + Math.round(af * 100) + '%';
+    document.getElementById('fSpeedB').innerHTML = badge(classify(sf, 1.05, 0.90));
+    document.getElementById('fTempB').innerHTML = badge(classify(tf, 0.95, 0.85));
+    document.getElementById('fHvacB').innerHTML = badge(classify(hf, 0.93, 0.87));
+    document.getElementById('fAgeB').innerHTML = badge(classify(af, 0.92, 0.80));
+
+    const depleted = BASE_CAPACITY * af * (1 - soc / 100);
+    chargerKW.forEach((kw, i) => {
+      const hrs = depleted / kw;
+      let label;
+      if (hrs < 1) label = Math.round(hrs * 60) + ' min';
+      else if (hrs < 10) label = hrs.toFixed(1) + ' hrs';
+      else label = Math.round(hrs) + ' hrs';
+      document.getElementById('ct' + i).textContent = label;
+    });
+
+    let tip = '';
+    if (soc < 20) tip = '<strong>Low battery:</strong> Reduce speed to 55 mph or lower to maximize remaining range. Avoid HVAC if possible.';
+    else if (tempF < 32) tip = '<strong>Cold weather:</strong> Pre-condition your battery while still plugged in. Expect 25–35% reduced range.';
+    else if (mph > 75) tip = '<strong>High speed detected:</strong> Slowing from 80 to 65 mph can recover 15–20% more range.';
+    else if (hvac > 60) tip = '<strong>High HVAC usage:</strong> Using seat heaters instead of cabin heat can save up to 10% range.';
+    else if (soh < 80) tip = '<strong>Battery degradation:</strong> Your battery has lost significant capacity. Consider a health check or replacement assessment.';
+    else if (soc > 95) tip = '<strong>Avoid frequent 100% charges:</strong> Staying between 20–80% for daily use extends long-term battery life.';
+    else tip = '<strong>Optimal conditions:</strong> Your EV is operating efficiently. Maintain a 20–80% charge window for best battery longevity.';
+
+    document.getElementById('tipBox').innerHTML = '💡 ' + tip;
+  }
+
+  updateAll();
+</script>
+</body>
+</html>
